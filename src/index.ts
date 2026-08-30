@@ -2,6 +2,7 @@ import { OmniRouteScorer } from "./ai/omniroute-scorer.js";
 import { PaperExchange } from "./exchange/paper-exchange.js";
 import { TradeJournal } from "./journal/trade-journal.js";
 import { BinanceMarketData } from "./market/binance-market-data.js";
+import { validateCandles } from "./market/data-quality-guard.js";
 import { evaluateRisk } from "./risk/risk-manager.js";
 import { generateSignal } from "./strategy/signal-engine.js";
 
@@ -22,12 +23,19 @@ const ai = new OmniRouteScorer();
 const exchange = new PaperExchange();
 const journal = new TradeJournal();
 
-console.log("OMI Trader v0.2 — PAPER MODE");
+console.log("OMI Trader v0.3 — PAPER MODE");
 console.log({ symbols, account });
 
 for (const symbol of symbols) {
   try {
     const candles = await market.candles(symbol, "15m", 200);
+    const quality = validateCandles(candles);
+    if (!quality.valid) {
+      await journal.write({ type: "REJECTED", symbol, data: { reason: `data_quality:${quality.reason}` } });
+      console.log(symbol, "NO_TRADE_BAD_DATA", quality.reason);
+      continue;
+    }
+
     const signal = generateSignal(candles);
     await journal.write({ type: "SIGNAL", symbol, data: signal });
 
